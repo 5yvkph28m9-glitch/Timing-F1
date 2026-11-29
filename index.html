@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Timing F1 — Essais Libres</title>
+<style>
+  :root {
+    --bg: #0e0e11; --card: #17171c; --border: #2a2a33;
+    --text: #e8e8ec; --muted: #9a9aa5; --accent: #e10600;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 24px 16px 48px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  h1 span { color: var(--accent); }
+  .sub { color: var(--muted); font-size: .9rem; margin-bottom: 20px; }
+  .bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  button#refresh {
+    background: var(--accent); color: #fff; border: none; border-radius: 8px;
+    padding: 10px 18px; font-size: .95rem; font-weight: 600; cursor: pointer;
+  }
+  button#refresh:disabled { opacity: .5; cursor: wait; }
+  select {
+    background: var(--card); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 9px 12px; font-size: .95rem;
+  }
+  .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+  .tabs button {
+    background: var(--card); color: var(--muted); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 14px; cursor: pointer; font-size: .9rem;
+  }
+  .tabs button.active { background: #26262e; color: var(--text); border-color: var(--accent); }
+  .status { color: var(--muted); font-size: .85rem; min-height: 1.2em; margin-bottom: 10px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card);
+          border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  th, td { padding: 9px 12px; text-align: left; font-size: .92rem; }
+  th { background: #1f1f26; color: var(--muted); font-weight: 600; font-size: .8rem;
+       text-transform: uppercase; letter-spacing: .04em; }
+  tr + tr td { border-top: 1px solid var(--border); }
+  td.pos { color: var(--muted); width: 46px; }
+  tr:first-child td { color: #fff; font-weight: 600; }
+  td.time { font-variant-numeric: tabular-nums; }
+  td.abbr { color: var(--muted); font-size: .8rem; }
+  .empty { color: var(--muted); padding: 24px; text-align: center; }
+  .meta { color: var(--muted); font-size: .8rem; margin-top: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🏎️ Timing <span>F1</span> — Essais Libres</h1>
+  <div class="sub">Temps finaux (meilleur tour) par pilote — saison <span id="saison">…</span>. Données : API Jolpica F1.</div>
+
+  <div class="bar">
+    <button id="refresh">🔄 Actualiser</button>
+    <select id="gp"></select>
+  </div>
+  <div class="tabs" id="tabs">
+    <button data-s="FP1">FP1</button>
+    <button data-s="FP2">FP2</button>
+    <button data-s="FP3">FP3</button>
+  </div>
+  <div class="status" id="status"></div>
+  <div id="tableau"><div class="empty">Clique sur « Actualiser » pour charger les données.</div></div>
+  <div class="meta" id="meta"></div>
+</div>
+
+<script>
+"use strict";
+const BASE = "https://api.jolpi.ca";
+const PAUSE = 1200; // ms entre requêtes (rate-limit Jolpica)
+
+let donnees = null;      // { saison, ordre:[num...], rounds:{num:{nom,circuit,sessions:{FP1:[...]}}} }
+let gpActif = null;
+let sessionActive = "FP1";
+
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function api(url) {
+  for (let tentative = 0; tentative < 6; tentative++) {
+    const r = await fetch(url);
+    if (r.status === 429) { await sleep(3000 * (tentative + 1)); continue; }
+    if (!r.ok) throw new Error(`HTTP ${r.status} sur ${url}`);
+    return r.json();
+  }
+  throw new Error("Rate-limit persistant, réessaie plus tard.");
+}
+
+async function charger() {
+  const btn = $("refresh");
+  btn.disabled = true;
+  $("status").textContent = "Détection de la saison en cours…";
+  try {
+    const cur = await api(`${BASE}/ergast/f1/current.json`);
+    const saison = parseInt(cur.MRData.RaceTable.season, 10);
+    $("saison").textContent = saison;
+
+    $("status").textContent = "Chargement du calendrier…";
+    const sched = await api(`${BASE}/f1/alpha/schedules/${saison}/`);
+    const events = sched.data.events.filter(e => e.round && !e.round.is_cancelled && e.round.number);
+
+    donnees = { saison, rounds: {}, ordre: [] };
+    let fait = 0;
+    for (const ev of events) {
+      $("status").textContent = `Collecte ${fait + 1}/${events.length} — ${ev.round.name}`;
+      const fpr = {};
+      for (const slot of ev.schedule) {
+        if (!["FP1", "FP2", "FP3"].includes(slot.code)) continue;
+        try {
+          const res = await api(`${BASE}/f1/alpha/results/${ev.round.id}/${slot.code}/`);
+          if (res.data && res.data.results && res.data.results.length) {
+            fpr[slot.code] = res.data.results.map(r => ({
+              pos: r.position, pilote: `${r.driver.given_name} ${r.driver.family_name}`,
+              abbr: r.driver.abbreviation, equipe: r.team.name,
+              temps: r.time || "—", tours: r.laps ?? "—"
+            }));
+          }
+        } catch (e) { /* séance sans données : ignorée */ }
+        await sleep(PAUSE);
+      }
+      if (Object.keys(fpr).length) {
+        donnees.rounds[ev.round.number] = {
+          nom: ev.round.name,
+          circuit: ev.circuit ? ev.circuit.name : "",
+          sessions: fpr
+        };
+        donnees.ordre.push(ev.round.number);
+      }
+      fait++;
+    }
+
+    localStorage.setItem("f1fp_cache", JSON.stringify({ date: new Date().toISOString(), data: donnees }));
+    gpActif = donnees.ordre[donnees.ordre.length - 1];
+    remplirSelecteur();
+    afficher();
+    $("status").textContent = "✅ Terminé.";
+  } catch (e) {
+    $("status").textContent = "❌ Erreur : " + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function remplirSelecteur() {
+  const sel = $("gp");
+  sel.innerHTML = "";
+  for (const num of [...donnees.ordre].reverse()) {
+    const o = document.createElement("option");
+    o.value = num;
+    o.textContent = `R${num} — ${donnees.rounds[num].nom}`;
+    sel.appendChild(o);
+  }
+  if (gpActif) sel.value = gpActif;
+  sel.onchange = () => { gpActif = parseInt(sel.value, 10); afficher(); };
+}
+
+function afficher() {
+  if (!donnees || !gpActif || !donnees.rounds[gpActif]) {
+    $("tableau").innerHTML = '<div class="empty">Aucune donnée. Clique sur « Actualiser ».</div>';
+    return;
+  }
+  const rd = donnees.rounds[gpActif];
+  const rows = rd.sessions[sessionActive];
+  if (!rows) {
+    $("tableau").innerHTML = `<div class="empty">Pas de séance ${sessionActive} pour ce GP (ou pas encore courue).</div>`;
+    return;
+  }
+  let html = `<table><tr><th>Pos</th><th>Pilote</th><th>Équipe</th><th>Temps final</th><th>Tours</th></tr>`;
+  for (const r of rows) {
+    html += `<tr><td class="pos">${r.pos ?? "—"}</td><td>${r.pilote} <span class="abbr">${r.abbr}</span></td>` +
+            `<td>${r.equipe}</td><td class="time">${r.temps}</td><td>${r.tours}</td></tr>`;
+  }
+  html += "</table>";
+  $("tableau").innerHTML = html;
+  const c = JSON.parse(localStorage.getItem("f1fp_cache") || "{}");
+  $("meta").textContent = `Dernière mise à jour : ${(c.date || "").replace("T", " ").slice(0, 19)}`;
+}
+
+$("refresh").onclick = charger;
+$("tabs").querySelectorAll("button").forEach(b => {
+  b.onclick = () => {
+    sessionActive = b.dataset.s;
+    $("tabs").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b));
+    afficher();
+  };
+});
+$("tabs").querySelector('button[data-s="FP1"]').classList.add("active");
+
+// Affiche le cache local au démarrage (lecture instantanée)
+(() => {
+  const c = JSON.parse(localStorage.getItem("f1fp_cache") || "null");
+  if (c && c.data && c.data.ordre && c.data.ordre.length) {
+    donnees = c.data;
+    $("saison").textContent = donnees.saison;
+    gpActif = donnees.ordre[donnees.ordre.length - 1];
+    remplirSelecteur();
+    afficher();
+    $("meta").textContent = `Affichage du cache local (${(c.date || "").replace("T", " ").slice(0, 19)}) — clique sur Actualiser pour rafraîchir.`;
+  }
+})();
+</script>
+</body>
+</html>
