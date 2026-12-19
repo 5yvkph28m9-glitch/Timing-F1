@@ -46,6 +46,10 @@
   tr:first-child td { color: #fff; font-weight: 600; }
   td.time { font-variant-numeric: tabular-nums; }
   td.abbr { color: var(--muted); font-size: .8rem; }
+  .pilote, .equipe { display: flex; align-items: center; gap: 8px; }
+  .drapeau { width: 24px; height: 18px; object-fit: cover; border-radius: 2px; }
+  .drapeau-emoji { font-size: 1.2rem; }
+  .logo-equipe { width: 40px; height: 32px; object-fit: contain; }
   .empty { color: var(--muted); padding: 24px; text-align: center; }
   .meta { color: var(--muted); font-size: .8rem; margin-top: 12px; }
 </style>
@@ -73,6 +77,36 @@
 "use strict";
 const BASE = "https://api.jolpi.ca";
 const PAUSE = 1200; // ms entre requêtes (rate-limit Jolpica)
+const LOGO_BASE = "https://media.formula1.com/image/upload/v1740000001/common/f1";
+const EQUIPE_SLUGS = {
+  "alpine": "alpine",
+  "alpine f1 team": "alpine",
+  "aston martin": "astonmartin",
+  "aston martin aramco": "astonmartin",
+  "aston martin f1 team": "astonmartin",
+  "audi": "audi",
+  "audi f1 team": "audi",
+  "cadillac": "cadillac",
+  "cadillac f1 team": "cadillac",
+  "ferrari": "ferrari",
+  "scuderia ferrari": "ferrari",
+  "haas": "haasf1team",
+  "haas f1 team": "haasf1team",
+  "kick sauber": "kicksauber",
+  "mclaren": "mclaren",
+  "mercedes": "mercedes",
+  "mercedes amg": "mercedes",
+  "mercedes amg petronas": "mercedes",
+  "rb": "rb",
+  "racing bulls": "racingbulls",
+  "red bull": "redbullracing",
+  "red bull racing": "redbullracing",
+  "sauber": "sauber",
+  "stake sauber": "sauber",
+  "visa cash app racing bulls": "racingbulls",
+  "williams": "williams",
+  "williams racing": "williams"
+};
 
 let donnees = null;      // { saison, ordre:[num...], rounds:{num:{nom,circuit,sessions:{FP1:[...]}}} }
 let gpActif = null;
@@ -80,6 +114,25 @@ let sessionActive = "FP1";
 
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function normaliser(nom) {
+  return nom.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function logoEquipe(nom, saison) {
+  const slug = EQUIPE_SLUGS[normaliser(nom)] || "";
+  return slug ? `${LOGO_BASE}/${saison}/${slug}/${saison}${slug}logowhite.webp` : "";
+}
+
+function drapeauUrl(emoji) {
+  const caracteres = [...(emoji || "")];
+  if (caracteres.length !== 2) return "";
+  const codes = caracteres.map(c => c.codePointAt(0));
+  if (!codes.every(c => c >= 0x1F1E6 && c <= 0x1F1FF)) return "";
+  const code = codes.map(c => String.fromCharCode(0x61 + c - 0x1F1E6)).join("");
+  return `https://flagcdn.com/w40/${code}.png`;
+}
 
 async function api(url) {
   for (let tentative = 0; tentative < 6; tentative++) {
@@ -114,11 +167,17 @@ async function charger() {
         try {
           const res = await api(`${BASE}/f1/alpha/results/${ev.round.id}/${slot.code}/`);
           if (res.data && res.data.results && res.data.results.length) {
-            fpr[slot.code] = res.data.results.map(r => ({
-              pos: r.position, pilote: `${r.driver.given_name} ${r.driver.family_name}`,
-              abbr: r.driver.abbreviation, equipe: r.team.name,
-              temps: r.time || "—", tours: r.laps ?? "—"
-            }));
+            fpr[slot.code] = res.data.results.map(r => {
+              const drapeau = r.driver.country_flag || "";
+              return {
+                pos: r.position, pilote: `${r.driver.given_name} ${r.driver.family_name}`,
+                abbr: r.driver.abbreviation, equipe: r.team.name,
+                nationalite: r.driver.nationality || "",
+                drapeau, drapeauUrl: drapeauUrl(drapeau),
+                equipeLogo: logoEquipe(r.team.name, saison),
+                temps: r.time || "—", tours: r.laps ?? "—"
+              };
+            });
           }
         } catch (e) { /* séance sans données : ignorée */ }
         await sleep(PAUSE);
@@ -172,8 +231,14 @@ function afficher() {
   }
   let html = `<table><tr><th>Pos</th><th>Pilote</th><th>Équipe</th><th>Temps final</th><th>Tours</th></tr>`;
   for (const r of rows) {
-    html += `<tr><td class="pos">${r.pos ?? "—"}</td><td>${r.pilote} <span class="abbr">${r.abbr}</span></td>` +
-            `<td>${r.equipe}</td><td class="time">${r.temps}</td><td>${r.tours}</td></tr>`;
+    const drapeau = r.drapeauUrl
+      ? `<img class="drapeau" src="${r.drapeauUrl}" alt="${r.nationalite}" title="${r.nationalite}">`
+      : (r.drapeau ? `<span class="drapeau-emoji">${r.drapeau}</span>` : "");
+    const logo = r.equipeLogo
+      ? `<img class="logo-equipe" src="${r.equipeLogo}" alt="${r.equipe}" loading="lazy" onerror="this.remove()">`
+      : "";
+    html += `<tr><td class="pos">${r.pos ?? "—"}</td><td><div class="pilote">${drapeau}<span>${r.pilote}</span> <span class="abbr">${r.abbr}</span></div></td>` +
+            `<td><div class="equipe">${logo}<span>${r.equipe}</span></div></td><td class="time">${r.temps}</td><td>${r.tours}</td></tr>`;
   }
   html += "</table>";
   $("tableau").innerHTML = html;

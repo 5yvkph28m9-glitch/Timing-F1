@@ -17,7 +17,9 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -25,6 +27,36 @@ from datetime import datetime, timezone
 BASE = "https://api.jolpi.ca"
 HEADERS = {"User-Agent": "f1-essais-libres/1.0 (collector F1 FP times)"}
 PAUSE = 1.5  # secondes entre requêtes pour respecter le rate-limit
+
+EQUIPES_SLUGS = {
+    "alpine": "alpine",
+    "alpine f1 team": "alpine",
+    "aston martin": "astonmartin",
+    "aston martin aramco": "astonmartin",
+    "aston martin f1 team": "astonmartin",
+    "audi": "audi",
+    "audi f1 team": "audi",
+    "cadillac": "cadillac",
+    "cadillac f1 team": "cadillac",
+    "ferrari": "ferrari",
+    "scuderia ferrari": "ferrari",
+    "haas": "haasf1team",
+    "haas f1 team": "haasf1team",
+    "kick sauber": "kicksauber",
+    "mclaren": "mclaren",
+    "mercedes": "mercedes",
+    "mercedes amg": "mercedes",
+    "mercedes amg petronas": "mercedes",
+    "rb": "rb",
+    "racing bulls": "racingbulls",
+    "red bull": "redbullracing",
+    "red bull racing": "redbullracing",
+    "sauber": "sauber",
+    "stake sauber": "sauber",
+    "visa cash app racing bulls": "racingbulls",
+    "williams": "williams",
+    "williams racing": "williams",
+}
 
 
 def get_json(url: str, retries: int = 6) -> dict:
@@ -44,6 +76,28 @@ def get_json(url: str, retries: int = 6) -> dict:
                 return {}
             raise
     raise RuntimeError(f"Rate-limit persistant sur {url}")
+
+
+def normaliser(nom: str) -> str:
+    ascii_nom = unicodedata.normalize("NFKD", nom).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", " ", ascii_nom.lower()).strip()
+
+
+def logo_equipe(nom: str, annee: int) -> str:
+    slug = EQUIPES_SLUGS.get(normaliser(nom))
+    if not slug:
+        return ""
+    return (
+        f"https://media.formula1.com/image/upload/v1740000001/common/f1/"
+        f"{annee}/{slug}/{annee}{slug}logowhite.webp"
+    )
+
+
+def drapeau_url(emoji: str) -> str:
+    if len(emoji) != 2 or not all(0x1F1E6 <= ord(c) <= 0x1F1FF for c in emoji):
+        return ""
+    code = "".join(chr(ord(c) - 0x1F1E6 + ord("a")) for c in emoji)
+    return f"https://flagcdn.com/w40/{code}.png"
 
 
 def saison_en_cours() -> int:
@@ -83,6 +137,11 @@ def collecter(annee: int) -> dict:
                     "pilote": f"{r['driver']['given_name']} {r['driver']['family_name']}",
                     "abreviation": r["driver"]["abbreviation"],
                     "equipe": r["team"]["name"],
+                    "nationalite": r["driver"].get("nationality", ""),
+                    "code_pays": r["driver"].get("country_code", ""),
+                    "drapeau": r["driver"].get("country_flag", ""),
+                    "drapeau_url": drapeau_url(r["driver"].get("country_flag") or ""),
+                    "equipe_logo": logo_equipe(r["team"]["name"], annee),
                     "temps_final": r.get("time"),
                     "tours": r.get("laps"),
                     "round": rnd["number"],
@@ -110,11 +169,13 @@ def ecrire_csv(out: dict, chemin: str) -> None:
     with open(chemin, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["season", "round", "grand_prix", "session", "position",
-                    "pilote", "equipe", "temps_final", "tours"])
+                    "pilote", "equipe", "nationalite", "drapeau", "drapeau_url",
+                    "equipe_logo", "temps_final", "tours"])
         for s in out["sessions"]:
             for r in s["classement"]:
                 w.writerow([out["season"], r["round"], r["grand_prix"], r["session"],
-                            r["position"], r["pilote"], r["equipe"],
+                            r["position"], r["pilote"], r["equipe"], r["nationalite"],
+                            r["drapeau"], r["drapeau_url"], r["equipe_logo"],
                             r["temps_final"], r["tours"]])
 
 
