@@ -77,36 +77,7 @@
 "use strict";
 const BASE = "https://api.jolpi.ca";
 const PAUSE = 1200; // ms entre requêtes (rate-limit Jolpica)
-const LOGO_BASE = "https://media.formula1.com/image/upload/v1740000001/common/f1";
-const EQUIPE_SLUGS = {
-  "alpine": "alpine",
-  "alpine f1 team": "alpine",
-  "aston martin": "astonmartin",
-  "aston martin aramco": "astonmartin",
-  "aston martin f1 team": "astonmartin",
-  "audi": "audi",
-  "audi f1 team": "audi",
-  "cadillac": "cadillac",
-  "cadillac f1 team": "cadillac",
-  "ferrari": "ferrari",
-  "scuderia ferrari": "ferrari",
-  "haas": "haasf1team",
-  "haas f1 team": "haasf1team",
-  "kick sauber": "kicksauber",
-  "mclaren": "mclaren",
-  "mercedes": "mercedes",
-  "mercedes amg": "mercedes",
-  "mercedes amg petronas": "mercedes",
-  "rb": "rb",
-  "racing bulls": "racingbulls",
-  "red bull": "redbullracing",
-  "red bull racing": "redbullracing",
-  "sauber": "sauber",
-  "stake sauber": "sauber",
-  "visa cash app racing bulls": "racingbulls",
-  "williams": "williams",
-  "williams racing": "williams"
-};
+let assets = null;
 
 let donnees = null;      // { saison, ordre:[num...], rounds:{num:{nom,circuit,sessions:{FP1:[...]}}} }
 let gpActif = null;
@@ -115,23 +86,32 @@ let sessionActive = "FP1";
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+async function chargerAssets() {
+  if (assets) return;
+  const r = await fetch("f1_assets.json");
+  if (!r.ok) throw new Error(`HTTP ${r.status} sur f1_assets.json`);
+  assets = await r.json();
+}
+
 function normaliser(nom) {
   return nom.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
     .replace(/[^a-z0-9]+/g, " ").trim();
 }
 
 function logoEquipe(nom, saison) {
-  const slug = EQUIPE_SLUGS[normaliser(nom)] || "";
-  return slug ? `${LOGO_BASE}/${saison}/${slug}/${saison}${slug}logowhite.webp` : "";
+  if (!assets) return "";
+  const slug = assets.equipes[normaliser(nom)] || "";
+  return slug ? `${assets.logo_base}/${saison}/${slug}/${saison}${slug}logowhite.webp` : "";
 }
 
 function drapeauUrl(emoji) {
+  if (!assets) return "";
   const caracteres = [...(emoji || "")];
   if (caracteres.length !== 2) return "";
   const codes = caracteres.map(c => c.codePointAt(0));
   if (!codes.every(c => c >= 0x1F1E6 && c <= 0x1F1FF)) return "";
   const code = codes.map(c => String.fromCharCode(0x61 + c - 0x1F1E6)).join("");
-  return `https://flagcdn.com/w40/${code}.png`;
+  return `${assets.flag_base}/${code}.png`;
 }
 
 async function api(url) {
@@ -149,6 +129,7 @@ async function charger() {
   btn.disabled = true;
   $("status").textContent = "Détection de la saison en cours…";
   try {
+    await chargerAssets().catch(() => {});
     const cur = await api(`${BASE}/ergast/f1/current.json`);
     const saison = parseInt(cur.MRData.RaceTable.season, 10);
     $("saison").textContent = saison;
@@ -224,11 +205,18 @@ function afficher() {
     return;
   }
   const rd = donnees.rounds[gpActif];
-  const rows = rd.sessions[sessionActive];
-  if (!rows) {
+  const sessionRows = rd.sessions[sessionActive];
+  if (!sessionRows) {
     $("tableau").innerHTML = `<div class="empty">Pas de séance ${sessionActive} pour ce GP (ou pas encore courue).</div>`;
     return;
   }
+  const rows = sessionRows.map(r => ({
+    ...r,
+    nationalite: r.nationalite || "",
+    drapeau: r.drapeau || "",
+    drapeauUrl: r.drapeauUrl || drapeauUrl(r.drapeau || ""),
+    equipeLogo: r.equipeLogo || logoEquipe(r.equipe, donnees.saison)
+  }));
   let html = `<table><tr><th>Pos</th><th>Pilote</th><th>Équipe</th><th>Temps final</th><th>Tours</th></tr>`;
   for (const r of rows) {
     const drapeau = r.drapeauUrl
@@ -257,7 +245,8 @@ $("tabs").querySelectorAll("button").forEach(b => {
 $("tabs").querySelector('button[data-s="FP1"]').classList.add("active");
 
 // Affiche le cache local au démarrage (lecture instantanée)
-(() => {
+(async () => {
+  await chargerAssets().catch(() => {});
   const c = JSON.parse(localStorage.getItem("f1fp_cache") || "null");
   if (c && c.data && c.data.ordre && c.data.ordre.length) {
     donnees = c.data;

@@ -3,6 +3,7 @@
 d'essais (FP1/FP2/FP3) de la saison de F1 en cours.
 
 Source : API Jolpica F1 (https://api.jolpi.ca), successeur d'Ergast.
+Configuration partagée avec index.html : f1_assets.json.
 Sorties :
   - temps_essais_libres_<annee>.json : données structurées complètes
   - essais_libres_<annee>.csv        : tableau aplati (round, session, pilote, temps)
@@ -23,40 +24,14 @@ import unicodedata
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
+from pathlib import Path
 
 BASE = "https://api.jolpi.ca"
 HEADERS = {"User-Agent": "f1-essais-libres/1.0 (collector F1 FP times)"}
 PAUSE = 1.5  # secondes entre requêtes pour respecter le rate-limit
 
-EQUIPES_SLUGS = {
-    "alpine": "alpine",
-    "alpine f1 team": "alpine",
-    "aston martin": "astonmartin",
-    "aston martin aramco": "astonmartin",
-    "aston martin f1 team": "astonmartin",
-    "audi": "audi",
-    "audi f1 team": "audi",
-    "cadillac": "cadillac",
-    "cadillac f1 team": "cadillac",
-    "ferrari": "ferrari",
-    "scuderia ferrari": "ferrari",
-    "haas": "haasf1team",
-    "haas f1 team": "haasf1team",
-    "kick sauber": "kicksauber",
-    "mclaren": "mclaren",
-    "mercedes": "mercedes",
-    "mercedes amg": "mercedes",
-    "mercedes amg petronas": "mercedes",
-    "rb": "rb",
-    "racing bulls": "racingbulls",
-    "red bull": "redbullracing",
-    "red bull racing": "redbullracing",
-    "sauber": "sauber",
-    "stake sauber": "sauber",
-    "visa cash app racing bulls": "racingbulls",
-    "williams": "williams",
-    "williams racing": "williams",
-}
+with Path(__file__).with_name("f1_assets.json").open(encoding="utf-8") as f:
+    ASSETS = json.load(f)
 
 
 def get_json(url: str, retries: int = 6) -> dict:
@@ -84,20 +59,17 @@ def normaliser(nom: str) -> str:
 
 
 def logo_equipe(nom: str, annee: int) -> str:
-    slug = EQUIPES_SLUGS.get(normaliser(nom))
+    slug = ASSETS["equipes"].get(normaliser(nom))
     if not slug:
         return ""
-    return (
-        f"https://media.formula1.com/image/upload/v1740000001/common/f1/"
-        f"{annee}/{slug}/{annee}{slug}logowhite.webp"
-    )
+    return f"{ASSETS['logo_base']}/{annee}/{slug}/{annee}{slug}logowhite.webp"
 
 
 def drapeau_url(emoji: str) -> str:
     if len(emoji) != 2 or not all(0x1F1E6 <= ord(c) <= 0x1F1FF for c in emoji):
         return ""
     code = "".join(chr(ord(c) - 0x1F1E6 + ord("a")) for c in emoji)
-    return f"https://flagcdn.com/w40/{code}.png"
+    return f"{ASSETS['flag_base']}/{code}.png"
 
 
 def saison_en_cours() -> int:
