@@ -46,6 +46,10 @@
   tr:first-child td { color: #fff; font-weight: 600; }
   td.time { font-variant-numeric: tabular-nums; }
   td.abbr { color: var(--muted); font-size: .8rem; }
+  .pilote, .equipe { display: flex; align-items: center; gap: 8px; }
+  .drapeau { width: 24px; height: 18px; object-fit: cover; border-radius: 2px; }
+  .drapeau-emoji { font-size: 1.2rem; }
+  .logo-equipe { width: 40px; height: 32px; object-fit: contain; }
   .empty { color: var(--muted); padding: 24px; text-align: center; }
   .meta { color: var(--muted); font-size: .8rem; margin-top: 12px; }
 </style>
@@ -73,6 +77,7 @@
 "use strict";
 const BASE = "https://api.jolpi.ca";
 const PAUSE = 1200; // ms entre requêtes (rate-limit Jolpica)
+let assets = null;
 
 let donnees = null;      // { saison, ordre:[num...], rounds:{num:{nom,circuit,sessions:{FP1:[...]}}} }
 let gpActif = null;
@@ -80,6 +85,34 @@ let sessionActive = "FP1";
 
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function chargerAssets() {
+  if (assets) return;
+  const r = await fetch("f1_assets.json");
+  if (!r.ok) throw new Error(`HTTP ${r.status} sur f1_assets.json`);
+  assets = await r.json();
+}
+
+function normaliser(nom) {
+  return nom.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function logoEquipe(nom, saison) {
+  if (!assets) return "";
+  const slug = assets.equipes[normaliser(nom)] || "";
+  return slug ? `${assets.logo_base}/${saison}/${slug}/${saison}${slug}logowhite.webp` : "";
+}
+
+function drapeauUrl(emoji) {
+  if (!assets) return "";
+  const caracteres = [...(emoji || "")];
+  if (caracteres.length !== 2) return "";
+  const codes = caracteres.map(c => c.codePointAt(0));
+  if (!codes.every(c => c >= 0x1F1E6 && c <= 0x1F1FF)) return "";
+  const code = codes.map(c => String.fromCharCode(0x61 + c - 0x1F1E6)).join("");
+  return `${assets.flag_base}/${code}.png`;
+}
 
 async function api(url) {
   for (let tentative = 0; tentative < 6; tentative++) {
@@ -96,6 +129,7 @@ async function charger() {
   btn.disabled = true;
   $("status").textContent = "Détection de la saison en cours…";
   try {
+    await chargerAssets().catch(() => {});
     const cur = await api(`${BASE}/ergast/f1/current.json`);
     const saison = parseInt(cur.MRData.RaceTable.season, 10);
     $("saison").textContent = saison;
@@ -114,11 +148,17 @@ async function charger() {
         try {
           const res = await api(`${BASE}/f1/alpha/results/${ev.round.id}/${slot.code}/`);
           if (res.data && res.data.results && res.data.results.length) {
-            fpr[slot.code] = res.data.results.map(r => ({
-              pos: r.position, pilote: `${r.driver.given_name} ${r.driver.family_name}`,
-              abbr: r.driver.abbreviation, equipe: r.team.name,
-              temps: r.time || "—", tours: r.laps ?? "—"
-            }));
+            fpr[slot.code] = res.data.results.map(r => {
+              const drapeau = r.driver.country_flag || "";
+              return {
+                pos: r.position, pilote: `${r.driver.given_name} ${r.driver.family_name}`,
+                abbr: r.driver.abbreviation, equipe: r.team.name,
+                nationalite: r.driver.nationality || "",
+                drapeau, drapeauUrl: drapeauUrl(drapeau),
+                equipeLogo: logoEquipe(r.team.name, saison),
+                temps: r.time || "—", tours: r.laps ?? "—"
+              };
+            });
           }
         } catch (e) { /* séance sans données : ignorée */ }
         await sleep(PAUSE);
@@ -165,15 +205,28 @@ function afficher() {
     return;
   }
   const rd = donnees.rounds[gpActif];
-  const rows = rd.sessions[sessionActive];
-  if (!rows) {
+  const sessionRows = rd.sessions[sessionActive];
+  if (!sessionRows) {
     $("tableau").innerHTML = `<div class="empty">Pas de séance ${sessionActive} pour ce GP (ou pas encore courue).</div>`;
     return;
   }
+  const rows = sessionRows.map(r => ({
+    ...r,
+    nationalite: r.nationalite || "",
+    drapeau: r.drapeau || "",
+    drapeauUrl: r.drapeauUrl || drapeauUrl(r.drapeau || ""),
+    equipeLogo: r.equipeLogo || logoEquipe(r.equipe, donnees.saison)
+  }));
   let html = `<table><tr><th>Pos</th><th>Pilote</th><th>Équipe</th><th>Temps final</th><th>Tours</th></tr>`;
   for (const r of rows) {
-    html += `<tr><td class="pos">${r.pos ?? "—"}</td><td>${r.pilote} <span class="abbr">${r.abbr}</span></td>` +
-            `<td>${r.equipe}</td><td class="time">${r.temps}</td><td>${r.tours}</td></tr>`;
+    const drapeau = r.drapeauUrl
+      ? `<img class="drapeau" src="${r.drapeauUrl}" alt="${r.nationalite}" title="${r.nationalite}">`
+      : (r.drapeau ? `<span class="drapeau-emoji">${r.drapeau}</span>` : "");
+    const logo = r.equipeLogo
+      ? `<img class="logo-equipe" src="${r.equipeLogo}" alt="${r.equipe}" loading="lazy" onerror="this.remove()">`
+      : "";
+    html += `<tr><td class="pos">${r.pos ?? "—"}</td><td><div class="pilote">${drapeau}<span>${r.pilote}</span> <span class="abbr">${r.abbr}</span></div></td>` +
+            `<td><div class="equipe">${logo}<span>${r.equipe}</span></div></td><td class="time">${r.temps}</td><td>${r.tours}</td></tr>`;
   }
   html += "</table>";
   $("tableau").innerHTML = html;
@@ -192,7 +245,8 @@ $("tabs").querySelectorAll("button").forEach(b => {
 $("tabs").querySelector('button[data-s="FP1"]').classList.add("active");
 
 // Affiche le cache local au démarrage (lecture instantanée)
-(() => {
+(async () => {
+  await chargerAssets().catch(() => {});
   const c = JSON.parse(localStorage.getItem("f1fp_cache") || "null");
   if (c && c.data && c.data.ordre && c.data.ordre.length) {
     donnees = c.data;

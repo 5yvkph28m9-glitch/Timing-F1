@@ -1,0 +1,33 @@
+{
+  "logo_base": "https://media.formula1.com/image/upload/v1740000001/common/f1",
+  "flag_base": "https://flagcdn.com/w40",
+  "equipes": {
+    "alpine": "alpine",
+    "alpine f1 team": "alpine",
+    "aston martin": "astonmartin",
+    "aston martin aramco": "astonmartin",
+    "aston martin f1 team": "astonmartin",
+    "audi": "audi",
+    "audi f1 team": "audi",
+    "cadillac": "cadillac",
+    "cadillac f1 team": "cadillac",
+    "ferrari": "ferrari",
+    "scuderia ferrari": "ferrari",
+    "haas": "haasf1team",
+    "haas f1 team": "haasf1team",
+    "kick sauber": "kicksauber",
+    "mclaren": "mclaren",
+    "mercedes": "mercedes",
+    "mercedes amg": "mercedes",
+    "mercedes amg petronas": "mercedes",
+    "rb": "rb",
+    "racing bulls": "racingbulls",
+    "red bull": "redbullracing",
+    "red bull racing": "redbullracing",
+    "sauber": "sauber",
+    "stake sauber": "sauber",
+    "visa cash app racing bulls": "racingbulls",
+    "williams": "williams",
+    "williams racing": "williams"
+  }
+}
