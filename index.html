@@ -229,12 +229,12 @@ function remplirSelecteur() {
 }
 
 function afficher() {
-  if (!donnees || !gpActif || !donnees.rounds[gpActif]) {
-    $("tableau").innerHTML = '<div class="empty">Aucune donnée. Clique sur « Actualiser ».</div>';
+  if (sessionActive === "Course") {
+    afficherCourse(gpActif || 23, donnees ? donnees.rounds[gpActif] : null, donnees ? donnees.saison : 2026);
     return;
   }
-  if (sessionActive === "Course") {
-    afficherCourse(gpActif, donnees.rounds[gpActif], donnees.saison);
+  if (!donnees || !gpActif || !donnees.rounds[gpActif]) {
+    $("tableau").innerHTML = '<div class="empty">Aucune donnée. Clique sur « Actualiser ».</div>';
     return;
   }
   const rd = donnees.rounds[gpActif];
