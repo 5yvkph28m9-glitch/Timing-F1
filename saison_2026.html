@@ -4,14 +4,17 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Saison F1 2026 — Résultats de tous les Grands Prix</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Titillium+Web:ital,wght@0,400;0,600;0,700;0,900;1,900&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #02080f; --panel: #0b1722; --panel2: #10202e; --line: #1e3242;
-    --txt: #eaf2f7; --muted: #8aa2b2; --red: #e10600; --gold: #ffd300; --green: #29e68c; --purple: #b800ff;
+    --bg: #15151e; --panel: #20202a; --panel2: #26262e; --line: #3a3a44;
+    --txt: #ffffff; --muted: #9b9ba6; --red: #e10600; --gold: #ffd300; --green: #29e68c; --purple: #b800ff;
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
-    background: radial-gradient(1200px 600px at 70% -10%, #0d2740 0%, var(--bg) 60%);
+    background: var(--bg);
     color: var(--txt); font-family: "Titillium Web", "Segoe UI", system-ui, sans-serif;
     min-height: 100vh; padding: 24px 16px 48px;
   }
@@ -20,7 +23,7 @@
     display: flex; align-items: center; gap: 18px;
     background: linear-gradient(90deg, var(--red) 0 8px, #101820 8px);
     border: 1px solid var(--line); padding: 18px 22px;
-    clip-path: polygon(0 0, 100% 0, calc(100% - 24px) 100%, 0 100%); margin-bottom: 20px;
+    border-radius: 6px; margin-bottom: 20px;
   }
   .banner h1 { font-size: 24px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; }
   .banner .sub { color: var(--muted); font-size: 12px; letter-spacing: 2px; text-transform: uppercase; margin-top: 2px; }
@@ -56,10 +59,23 @@
   .gap { color: var(--muted); }
   .note { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--purple); padding: 14px 16px; font-size: 14px; line-height: 1.6; margin-bottom: 20px; }
   .foot { color: var(--muted); font-size: 12px; margin-top: 18px; line-height: 1.6; }
+  .banner, .stat, table, .note { border-radius: 6px; }
+  .gpnv button { border-radius: 4px; }
+  .gpnv button.active { background: var(--red); }
+  tbody tr:hover { background: var(--panel2); }
+  thead th { border-radius: 0; }
+  .live { border-radius: 4px; }
 </style>
 </head>
 <body>
 <div class="wrap">
+  <header class="site-header">
+    <a class="brand" href="index.html"><span class="f1mark">F1</span> TIMING</a>
+    <nav class="site-nav">
+      <a href="index.html">Essais libres</a>
+      <a href="saison_2026.html" class="on">Saison 2026</a>
+    </nav>
+  </header>
   <div class="banner">
     <div>🏁</div>
     <div>
