@@ -61,17 +61,17 @@
     font-size: .85rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
   }
   .tabs button:hover { color: var(--text); }
-  .tabs button.active { color: #fff; border-bottom-color: var(--accent); }
+  .tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
   .status { color: var(--muted); font-size: .85rem; min-height: 1.2em; margin-bottom: 10px; }
   table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--card);
           border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
   th, td { padding: 10px 14px; text-align: left; font-size: .92rem; }
-  th { background: #101018; color: var(--muted); font-weight: 700; font-size: .78rem;
+  th { background: var(--thead); color: var(--muted); font-weight: 700; font-size: .78rem;
        text-transform: uppercase; letter-spacing: .08em; border-bottom: 2px solid var(--accent); }
   tr + tr td { border-top: 1px solid var(--border); }
   tbody tr:hover td { background: var(--card2); }
   td.pos { color: var(--muted); width: 46px; font-weight: 700; }
-  tr:first-child td { color: #fff; font-weight: 600; }
+  tr:first-child td { color: var(--text); font-weight: 600; }
   tr:first-child td.pos { color: var(--gold); }
   td.time { font-variant-numeric: tabular-nums; }
   td.abbr { color: var(--muted); font-size: .8rem; }
@@ -82,6 +82,26 @@
   .empty { color: var(--muted); padding: 28px; text-align: center; background: var(--card); border: 1px solid var(--border); border-radius: 6px; }
   .meta { color: var(--muted); font-size: .8rem; margin-top: 12px; }
   @media (max-width: 560px) { th, td { padding: 8px 8px; } }
+
+  /* Mode clair « TV graphics » */
+  body.light { --bg: #ffffff; --card: #f4f4f6; --card2: #e9e9ee; --border: #d5d5dc; --text: #15151e; --muted: #5c5c66; --thead: #ececf1; --gold: #a67c00; --panel: #f4f4f6; --panel2: #e9e9ee; --line: #d5d5dc; --txt: #15151e; }
+  body:not(.light) { --thead: #101018; }
+  .theme-btn {
+    margin-left: 8px; background: transparent; color: var(--muted);
+    border: 1px solid var(--border); border-radius: 4px; padding: 7px 10px;
+    cursor: pointer; font-size: .95rem; line-height: 1;
+  }
+  .theme-btn:hover { color: var(--text); border-color: var(--accent); }
+  /* Écuries */
+  .teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 18px 0 6px; }
+  .team-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 6px;
+    padding: 14px 10px 10px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  }
+  .team-card img { width: 84px; height: 56px; object-fit: contain; }
+  .team-card span { color: var(--muted); font-size: .72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; text-align: center; }
+  .teams-title { margin: 22px 0 0; font-size: .8rem; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  .teams-title::before { content: "▍"; color: var(--accent); margin-right: 6px; }
 </style>
 </head>
 <body>
@@ -91,11 +111,14 @@
     <nav class="site-nav">
       <a href="index.html" class="on">Essais libres</a>
       <a href="saison_2026.html">Saison 2026</a>
+      <button id="themeToggle" class="theme-btn" title="Mode clair">☀️</button>
     </nav>
   </header>
   <h1>Essais <span>Libres</span></h1>
   <div class="sub">Temps finaux (meilleur tour) par pilote — saison <span id="saison">…</span>. Données : API Jolpica F1.</div>
   <div class="sub">📊 <a href="saison_2026.html">Résultats de la saison 2026 — tous les Grands Prix</a></div>
+  <div class="teams-title">Écuries 2026</div>
+  <div class="teams" id="teams"></div>
 
   <div class="bar">
     <button id="refresh">🔄 Actualiser</button>
@@ -328,5 +351,30 @@ $("tabs").querySelector('button[data-s="FP1"]').classList.add("active");
   }
 })();
 </script>
+<script>
+// Bascule clair / sombre (persistée)
+(function () {
+  const btn = document.getElementById("themeToggle");
+  if (!btn) return;
+  const apply = (light) => { document.body.classList.toggle("light", light); btn.textContent = light ? "🌙" : "☀️"; };
+  apply(localStorage.getItem("f1theme") === "light");
+  btn.onclick = () => { const light = !document.body.classList.contains("light"); localStorage.setItem("f1theme", light ? "light" : "dark"); apply(light); };
+})();
+// Écuries 2026 (logos officiels F1)
+(async () => {
+  try { await chargerAssets(); } catch (e) { return; }
+  const annee = donnees ? donnees.saison : 2026;
+  const equipes = [
+    ["mclaren", "McLaren"], ["ferrari", "Ferrari"], ["redbullracing", "Red Bull"],
+    ["mercedes", "Mercedes"], ["astonmartin", "Aston Martin"], ["alpine", "Alpine"],
+    ["racingbulls", "Racing Bulls"], ["williams", "Williams"], ["haasf1team", "Haas"],
+    ["audi", "Audi"], ["cadillac", "Cadillac"]
+  ];
+  document.getElementById("teams").innerHTML = equipes.map(([slug, nom]) => `
+    <div class="team-card">
+      <img src="${assets.logo_base}/${annee}/${slug}/${annee}${slug}logowhite.webp" alt="${nom}" loading="lazy" onerror="this.parentElement.style.display='none'">
+      <span>${nom}</span>
+    </div>`).join("");
+})();</script>
 </body>
 </html>

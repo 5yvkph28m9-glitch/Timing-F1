@@ -65,6 +65,36 @@
   tbody tr:hover { background: var(--panel2); }
   thead th { border-radius: 0; }
   .live { border-radius: 4px; }
+
+  /* Mode clair « TV graphics » */
+  body.light { --bg: #ffffff; --card: #f4f4f6; --card2: #e9e9ee; --border: #d5d5dc; --text: #15151e; --muted: #5c5c66; --thead: #ececf1; --gold: #a67c00; --panel: #f4f4f6; --panel2: #e9e9ee; --line: #d5d5dc; --txt: #15151e; }
+  body:not(.light) { --thead: #101018; }
+  .theme-btn {
+    margin-left: 8px; background: transparent; color: var(--muted);
+    border: 1px solid var(--border); border-radius: 4px; padding: 7px 10px;
+    cursor: pointer; font-size: .95rem; line-height: 1;
+  }
+  .theme-btn:hover { color: var(--text); border-color: var(--accent); }
+  tbody td { border-bottom: 1px solid var(--line); }
+  /* Bandeau défilant animé */
+  .ticker {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+    overflow: hidden; margin-bottom: 20px; position: relative; height: 44px;
+  }
+  .ticker::before {
+    content: "F1 TV"; position: absolute; left: 0; top: 0; bottom: 0; z-index: 2;
+    background: var(--red); color: #fff; font-weight: 900; font-style: italic;
+    display: flex; align-items: center; padding: 0 14px; font-size: .8rem; letter-spacing: .08em;
+  }
+  .ticker-track {
+    display: inline-flex; align-items: center; height: 100%; white-space: nowrap;
+    animation: ticker 26s linear infinite; padding-left: 90px;
+  }
+  .ticker:hover .ticker-track { animation-play-state: paused; }
+  .ticker-track span { padding: 0 26px; font-size: .9rem; font-weight: 600; }
+  .ticker-track b { color: var(--gold); }
+  .ticker-track i { color: var(--red); font-style: normal; font-weight: 800; }
+  @keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 </style>
 </head>
 <body>
@@ -74,6 +104,7 @@
     <nav class="site-nav">
       <a href="index.html">Essais libres</a>
       <a href="saison_2026.html" class="on">Saison 2026</a>
+      <button id="themeToggle" class="theme-btn" title="Mode clair">☀️</button>
     </nav>
   </header>
   <div class="banner">
@@ -83,6 +114,8 @@
       <div class="sub">23 Grands Prix • Champion : Andrea Kimi Antonelli (Mercedes) • Constructeurs : Mercedes</div>
     </div>
   </div>
+
+  <div class="ticker"><div class="ticker-track" id="tickerTrack"></div></div>
 
   <div class="season">
     <div class="stat"><div class="k">Champion du monde</div><div class="v">Andrea Kimi Antonelli <small>442 pts</small></div></div>
@@ -131,5 +164,25 @@ nav.innerHTML = RACES.map(r => `<button data-r="${r.round}">${String(r.round).pa
 nav.querySelectorAll('button').forEach(b => b.addEventListener('click', () => show(RACES[+b.dataset.r - 1])));
 show(RACES[RACES.length - 1]);
 </script>
+<script>
+// Bascule clair / sombre (persistée)
+(function () {
+  const btn = document.getElementById("themeToggle");
+  if (!btn) return;
+  const apply = (light) => { document.body.classList.toggle("light", light); btn.textContent = light ? "🌙" : "☀️"; };
+  apply(localStorage.getItem("f1theme") === "light");
+  btn.onclick = () => { const light = !document.body.classList.contains("light"); localStorage.setItem("f1theme", light ? "light" : "dark"); apply(light); };
+})();
+// Bandeau défilant : podium + meilleur tour + abandons du dernier GP
+(function () {
+  const t = document.getElementById("tickerTrack");
+  if (!t || typeof COURSES === "undefined") return;
+  const r = COURSES[COURSES.length - 1];
+  const podium = r.rows.slice(0, 3).map((x, i) => `<span><i>P${i + 1}</i> <b>${x.code}</b> ${x.drv}</span>`).join("");
+  const fl = (r.podium.match(/meilleur tour a été décroché par ([^!]+)!/) || [])[1] || "";
+  const abs = r.rows.filter(x => x.pos === "R").map(x => x.code).join(", ");
+  const items = `<span>🏁 <b>${r.name.toUpperCase()}</b></span>${podium}<span>⏱ FL : ${fl}</span>${abs ? `<span>❌ AB : ${abs}</span>` : ""}`;
+  t.innerHTML = items + items;
+})();</script>
 </body>
 </html>
